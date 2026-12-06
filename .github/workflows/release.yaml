@@ -18,13 +18,17 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  id-token: write
-  contents: write
+  contents: read
 
 jobs:
   release:
     if: github.repository == 'bmad-code-org/bmad-module-game-dev-studio' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: write
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - name: Generate GitHub App token
         id: app-token
@@ -87,20 +91,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Notify Discord
-        if: success()
-        continue-on-error: true
-        run: |
-          set -o pipefail
-          source .github/scripts/discord-helpers.sh
-          [ -z "$WEBHOOK" ] && exit 0
-          TAG="${{ steps.version.outputs.tag }}"
-          RELEASE_URL="${{ github.server_url }}/${{ github.repository }}/releases/tag/${TAG}"
-          MSG=$(printf '🎮 **[Game Dev Studio %s released](<%s>)**' "$TAG" "$RELEASE_URL" | esc)
-          jq -n --arg content "$MSG" '{content: $content}' | curl -sf --retry 2 -X POST "$WEBHOOK" -H "Content-Type: application/json" -d @-
-        env:
-          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
-
       - name: Summary
         run: |
           TAG="${{ steps.version.outputs.tag }}"
@@ -109,3 +99,17 @@ jobs:
             echo ""
             echo "- **GitHub Release:** https://github.com/${{ github.repository }}/releases/tag/${TAG}"
           } >> $GITHUB_STEP_SUMMARY
+
+  notify:
+    needs: release
+    if: success() && needs.release.outputs.tag != ''
+    permissions:
+      contents: read
+    uses: bmad-code-org/.github/.github/workflows/discord-bridge.yml@main
+    with:
+      release_tag: ${{ needs.release.outputs.tag }}
+      release_alerts_role_id: ${{ vars.DISCORD_RELEASE_ALERTS_ROLE_ID }}
+    secrets:
+      DISCORD_GITHUB_FEED_WEBHOOK: ${{ secrets.DISCORD_GITHUB_FEED_WEBHOOK }}
+      DISCORD_RELEASES_WEBHOOK: ${{ secrets.DISCORD_RELEASES_WEBHOOK }}
+      DISCORD_SHOWCASE_WEBHOOK: ${{ secrets.DISCORD_SHOWCASE_WEBHOOK }}

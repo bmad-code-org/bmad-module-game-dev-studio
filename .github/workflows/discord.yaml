@@ -3,7 +3,7 @@ name: Discord Bridge
 on:
   issues:
     types: [opened, labeled]
-  pull_request:
+  pull_request_target:
     types: [opened, closed]
   release:
     types: [published]
